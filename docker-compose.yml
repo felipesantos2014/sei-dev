@@ -1,0 +1,85 @@
+name: sei-dev
+
+# As portas ficam só em 127.0.0.1: o banco tem dados reais e senhas padrão.
+services:
+  database:
+    image: ${DOCKER_REGISTRY}/postgres15-sei50:${ENVIRONMENT_VERSION}
+    restart: unless-stopped
+    shm_size: 256m
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./dados:/dados:ro
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      interval: 3s
+      retries: 40
+
+  memcached:
+    image: ${DOCKER_REGISTRY}/memcached:${ENVIRONMENT_VERSION}
+
+  solr:
+    image: ${DOCKER_REGISTRY}/solr9.6.1:${ENVIRONMENT_VERSION}
+    ports:
+      - "127.0.0.1:8983:8983"
+
+  jod:
+    image: ${DOCKER_REGISTRY}/jod4.4.8:${ENVIRONMENT_VERSION}
+
+  smtp:
+    image: ${DOCKER_REGISTRY}/mailcatcher:${ENVIRONMENT_VERSION}
+    ports:
+      - "127.0.0.1:1080:1080"
+
+  httpd:
+    image: ${DOCKER_REGISTRY}/app-dev-php8:${ENVIRONMENT_VERSION}
+    restart: unless-stopped
+    command: ["bash", "/sei-dev/iniciar.sh"]
+    depends_on:
+      database:
+        condition: service_healthy
+      memcached:
+        condition: service_started
+    ports:
+      - "127.0.0.1:8000:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+      - "sf8731.dapp.prodam:10.10.72.186"
+      - "webdesenv5.prodam:10.10.72.5"
+      - "PRODAMHON117973:${PRODAMHON_IP}"
+    volumes:
+      - ${SEI_PATH}/sei:/opt/sei
+      - ${SEI_PATH}/infra:/opt/infra
+      - ${SIP_PATH}/sip:/opt/sip
+      # Sobrepõem os arquivos do repositório só dentro do container
+      - ./config/ConfiguracaoSEI.php:/opt/sei/config/ConfiguracaoSEI.php:ro
+      - ./config/ConfiguracaoSip.php:/opt/sip/config/ConfiguracaoSip.php:ro
+      - ./scripts/iniciar.sh:/sei-dev/iniciar.sh:ro
+      - ./scripts/chaves.php:/sei-dev/chaves.php:ro
+      - ./volumes/prince:/sei-dev/prince:ro
+      - ./volumes/Diario_Oficial_Aberto:/Diario_Oficial_Aberto
+      - ./volumes/boletim:/boletim
+      - arquivos:/var/sei/arquivos
+    environment:
+      XDEBUG_CONFIG: "idekey=default client_host=host.docker.internal client_port=9003 discover_client_host=1"
+      XDEBUG_SESSION: default
+      XDEBUG_MODE: debug
+      HOST_URL: http://localhost:8000
+      AGENDAMENTOS: ${AGENDAMENTOS}
+      DATABASE_TYPE: PostgreSql
+      DATABASE_HOST: database
+      DATABASE_PORT: 5432
+      SEI_CHAVE_ACESSO: ${SEI_CHAVE_ACESSO}
+      SEI_CHAVE_LGPD: ${SEI_CHAVE_LGPD}
+      SEI_DATABASE_NAME: sei
+      SEI_DATABASE_USER: sei_user
+      SEI_DATABASE_PASSWORD: sei_user
+      SIP_CHAVE_ACESSO: ${SIP_CHAVE_ACESSO}
+      SIP_DATABASE_NAME: sip
+      SIP_DATABASE_USER: sip_user
+      SIP_DATABASE_PASSWORD: sip_user
+
+volumes:
+  postgres:
+  arquivos:

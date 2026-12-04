@@ -1,0 +1,6 @@
+.env
+# Dados do banco: nunca versionar (contêm dados reais)
+dados/*
+!dados/.gitkeep
+volumes/*
+!volumes/.gitkeep
